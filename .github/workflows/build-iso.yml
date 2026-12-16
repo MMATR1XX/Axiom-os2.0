@@ -5,32 +5,38 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
     steps:
+      - name: Install Base Tools & Checkout
+        run: |
+          pacman -Sy --noconfirm git unzip archiso
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Unzip OS Source
         run: |
           mkdir -p os_source
-          unzip -q "*.zip" -d os_source
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          echo "Found zip: $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d os_source
+          ls -la os_source
 
-      - name: Build ISO in Arch Linux Container
-        uses: archlinux/archlinux-docker@v1
+      - name: Build ISO
         run: |
           pacman-key --init
           pacman-key --populate archlinux
 
-          # Import CachyOS GPG key if CachyOS repos are in pacman.conf
           if grep -rq "cachyos" os_source/; then
             pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com
             pacman-key --lsign-key F3B607488DB35A47
           fi
 
-          pacman -Syu --noconfirm archiso
-          mkdir -p /tmp/work /tmp/out
-
-          # Automatically find the folder containing profiledef.sh
           BUILD_DIR=$(dirname $(find os_source -name "profiledef.sh" | head -n 1))
+          echo "Building from: $BUILD_DIR"
+          mkdir -p /tmp/work /tmp/out
           mkarchiso -v -w /tmp/work -o /tmp/out "$BUILD_DIR"
           mv /tmp/out/*.iso ./custom-cachyos.iso
 
