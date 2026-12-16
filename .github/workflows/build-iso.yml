@@ -1,0 +1,42 @@
+name: Build Custom CachyOS ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip OS Source
+        run: |
+          mkdir -p os_source
+          unzip -q "*.zip" -d os_source
+
+      - name: Build ISO in Arch Linux Container
+        uses: archlinux/archlinux-docker@v1
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+
+          # Import CachyOS GPG key if CachyOS repos are in pacman.conf
+          if grep -rq "cachyos" os_source/; then
+            pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com
+            pacman-key --lsign-key F3B607488DB35A47
+          fi
+
+          pacman -Syu --noconfirm archiso
+          mkdir -p /tmp/work /tmp/out
+
+          # Automatically find the folder containing profiledef.sh
+          BUILD_DIR=$(dirname $(find os_source -name "profiledef.sh" | head -n 1))
+          mkarchiso -v -w /tmp/work -o /tmp/out "$BUILD_DIR"
+          mv /tmp/out/*.iso ./custom-cachyos.iso
+
+      - name: Upload ISO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-cachyos-iso
+          path: custom-cachyos.iso
+          
